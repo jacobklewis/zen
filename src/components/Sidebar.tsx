@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { SectionNavigation } from "./SectionNavigation";
 import {
   basename,
   listMarkdownFiles,
@@ -7,6 +8,8 @@ import {
 } from "../lib/files";
 
 interface SidebarProps {
+  editorRoot: RefObject<HTMLDivElement | null>;
+  hasDocument: boolean;
   folder: string | null;
   currentPath: string | null;
   onFolderChange: (folder: string | null) => void;
@@ -14,11 +17,20 @@ interface SidebarProps {
 }
 
 export function Sidebar({
+  editorRoot,
+  hasDocument,
   folder,
   currentPath,
   onFolderChange,
   onFileSelect,
 }: SidebarProps) {
+  const [view, setView] = useState<"sections" | "files">(hasDocument ? "sections" : "files");
+  useEffect(() => { setView(hasDocument ? "sections" : "files"); }, [hasDocument]);
+  const previousFolder = useRef(folder);
+  useEffect(() => {
+    if (folder && folder !== previousFolder.current) setView("files");
+    previousFolder.current = folder;
+  }, [folder]);
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,56 +73,69 @@ export function Sidebar({
   };
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-header">
-        <span className="sidebar-title">
-          {folder ? basename(folder) : "Workspace"}
-        </span>
-        {folder ? (
-          <button
-            type="button"
-            className="sidebar-icon-btn"
-            onClick={handleOpen}
-            title="Open another folder"
-            aria-label="Open another folder"
-          >
-            {"\u2026"}
-          </button>
-        ) : null}
+    <aside id="document-sidebar" className="sidebar" aria-label="Navigation">
+      <div className="sidebar-tabs" role="group" aria-label="Sidebar view">
+        <button type="button" aria-pressed={view === "sections"} onClick={() => setView("sections")} disabled={!hasDocument}>Sections</button>
+        <button type="button" aria-pressed={view === "files"} onClick={() => setView("files")}>Files</button>
       </div>
-
-      <div className="sidebar-body">
-        {!folder && (
-          <div className="sidebar-empty">
-            <p>Open a folder to browse its markdown files.</p>
-            <button type="button" className="primary" onClick={handleOpen}>
-              Open Folder
-            </button>
+      {view === "sections" ? (
+        <>
+          <div className="sidebar-header"><span className="sidebar-title">On this page</span></div>
+          <div className="sidebar-body"><SectionNavigation editorRoot={editorRoot} /></div>
+        </>
+      ) : (
+        <>
+          <div className="sidebar-header">
+            <span className="sidebar-title">
+              {folder ? basename(folder) : "Workspace"}
+            </span>
+            {folder ? (
+              <button
+                type="button"
+                className="sidebar-icon-btn"
+                onClick={handleOpen}
+                title="Open another folder"
+                aria-label="Open another folder"
+              >
+                {"\u2026"}
+              </button>
+            ) : null}
           </div>
-        )}
 
-        {folder && loading && <div className="sidebar-status">Loading…</div>}
-        {folder && error && <div className="sidebar-status error">{error}</div>}
-        {folder && !loading && !error && tree.length === 0 && (
-          <div className="sidebar-status">No markdown files in this folder.</div>
-        )}
-        {folder && !loading && !error && tree.length > 0 && (
-          <Tree
-            nodes={tree}
-            currentPath={currentPath}
-            onFileSelect={onFileSelect}
-          />
-        )}
-      </div>
+          <div className="sidebar-body">
+            {!folder && (
+              <div className="sidebar-empty">
+                <p>Open a folder to browse its markdown files.</p>
+                <button type="button" className="primary" onClick={handleOpen}>
+                  Open Folder
+                </button>
+              </div>
+            )}
 
-      {folder && (
-        <button
-          type="button"
-          className="sidebar-close-folder"
-          onClick={handleClose}
-        >
-          Close Folder
-        </button>
+            {folder && loading && <div className="sidebar-status">Loading…</div>}
+            {folder && error && <div className="sidebar-status error">{error}</div>}
+            {folder && !loading && !error && tree.length === 0 && (
+              <div className="sidebar-status">No markdown files in this folder.</div>
+            )}
+            {folder && !loading && !error && tree.length > 0 && (
+              <Tree
+                nodes={tree}
+                currentPath={currentPath}
+                onFileSelect={onFileSelect}
+              />
+            )}
+          </div>
+
+          {folder && (
+            <button
+              type="button"
+              className="sidebar-close-folder"
+              onClick={handleClose}
+            >
+              Close Folder
+            </button>
+          )}
+        </>
       )}
     </aside>
   );

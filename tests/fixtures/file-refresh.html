@@ -6,7 +6,7 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 const listeners = new Map();
 let nextId = 1;
 window.__INITIAL_FILE__ = '/documents/guide.md';
-window.disk = { '/documents/guide.md': '# Original document\n', '/documents/other.md': '# Other document\n' };
+window.disk = { '/documents/guide.md': window.initialMarkdown ?? '# Original document\n', '/documents/other.md': '# Other document\n' };
 window.dialogs = [];
 window.dialogAnswer = 'Cancel';
 window.reads = 0;
@@ -38,6 +38,11 @@ mockIPC(async (command, args) => {
     if (window.holdWrite) await new Promise(resolve => { window.finishWrite = resolve; });
     return;
   }
+  if (command === 'plugin:dialog|open') return window.pickedFolder ?? null;
+  if (command === 'plugin:fs|read_dir') return [
+    { name: 'guide.md', isFile: true, isDirectory: false },
+    { name: 'other.md', isFile: true, isDirectory: false },
+  ];
   if (command === 'plugin:dialog|save') { writePath = window.savePath; return window.savePath; }
   if (command === 'plugin:dialog|message') {
     window.dialogs.push(args);

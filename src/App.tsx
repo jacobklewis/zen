@@ -82,12 +82,13 @@ function App() {
   const savingRef = useRef(false);
   const refreshingRef = useRef(false);
   const [sidebarVisible, setSidebarVisible] = useState(() =>
-    readBoolFromStorage(SIDEBAR_VISIBLE_KEY, false),
+    readBoolFromStorage(SIDEBAR_VISIBLE_KEY, true),
   );
   const [sidebarFolder, setSidebarFolder] = useState<string | null>(() =>
     readStringFromStorage(SIDEBAR_FOLDER_KEY),
   );
   const editorRef = useRef<CrepeEditorHandle | null>(null);
+  const editorRootRef = useRef<HTMLDivElement | null>(null);
   const exportingRef = useRef(false);
   const [exportingHtml, setExportingHtml] = useState(false);
 
@@ -568,7 +569,24 @@ function App() {
 
   return (
     <div className={`app ${sidebarVisible ? "sidebar-on" : ""}`}>
-      <div className={`titlebar ${fileChanged ? "file-changed" : ""}`} data-tauri-drag-region>
+      <div className={`titlebar ${fileChanged ? "file-changed" : ""} ${showEditor ? "has-document" : ""}`} data-tauri-drag-region>
+        {showEditor && (
+          <button
+            type="button"
+            className="navigation-toggle"
+            aria-label={sidebarVisible ? "Hide navigation" : "Show navigation"}
+            aria-expanded={sidebarVisible}
+            aria-controls="document-sidebar"
+            onClick={() => setSidebarVisible((visible) => !visible)}
+            title={sidebarVisible ? "Hide navigation" : "Show navigation"}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.5" y="2" width="13" height="12" rx="2" stroke="currentColor" />
+              <path d="M6 2v12M3 5h1M3 8h1M3 11h1" stroke="currentColor" />
+            </svg>
+            Navigation
+          </button>
+        )}
         <span className="title" data-tauri-drag-region>
           {exportingHtml ? "Exporting HTML…" : filename ?? "Zen"}
         </span>
@@ -590,15 +608,17 @@ function App() {
         )}
       </div>
       <div className="workspace">
-        {sidebarVisible && (
+        {sidebarVisible && (showEditor || sidebarFolder) && (
           <Sidebar
+            editorRoot={editorRootRef}
+            hasDocument={showEditor}
             folder={sidebarFolder}
             currentPath={doc.path}
             onFolderChange={setSidebarFolder}
             onFileSelect={handleSidebarFileSelect}
           />
         )}
-        <div className="editor-shell">
+        <div className="editor-shell" ref={editorRootRef}>
           {showEditor ? (
             <ResizableEditor>
               <CrepeEditor

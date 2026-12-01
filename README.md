@@ -11,6 +11,7 @@ A beautified WYSIWYG markdown viewer and editor for macOS. Built with
   pick "Open With" once installed
 - PDF export with a clean document style or matching viewer appearance
 - Portable interactive HTML export with section navigation, search, and offline assets
+- Section navigation sidebar with nested headings, live updates, and the current section highlighted
 - Mermaid diagram viewing and source editing, with diagrams embedded in HTML exports
 - Automatic light/dark theme based on system appearance
 - Drag either editor edge to resize its width in real time; the chosen width is remembered.
@@ -19,6 +20,14 @@ A beautified WYSIWYG markdown viewer and editor for macOS. Built with
 - Unsaved-changes prompt when closing or switching documents
 - A top-right **Refresh file** button appears when the open file changes outside Zen.
   Click to load the latest version; unsaved edits require confirmation before reloading.
+
+## Section navigation
+
+The sidebar's **Sections** view lists the open document's headings in order.
+Click a heading to jump to it; the current section is highlighted as you scroll.
+The outline updates as you edit, including unsaved heading changes. Use **Files**
+to browse a folder, and the **Navigation** button in the title bar (or **View → Toggle
+Sidebar**) to hide or reopen the pane. The visibility setting is remembered.
 
 ## Mermaid diagrams
 
