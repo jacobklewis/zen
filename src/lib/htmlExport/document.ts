@@ -1,4 +1,5 @@
 import katex from "katex";
+import { isMermaid, mermaidError, renderMermaid } from "../mermaid";
 import hljs from "highlight.js/lib/common";
 import readerCss from "./reader.css?raw";
 import readerScript from "./reader.js?raw";
@@ -93,6 +94,7 @@ export async function buildInteractiveHtml(doc: DocumentNode, options: HtmlExpor
   const anchors = new Map<string, string>();
   const images = new Map<string, string>();
   let hasMath = false;
+  const diagrams = new Map<DocumentNode, { image?: string; error?: string }>();
 
   for (const node of doc.content ?? []) {
     if (node.type === "heading") {
@@ -114,11 +116,17 @@ export async function buildInteractiveHtml(doc: DocumentNode, options: HtmlExpor
 
   const sources = new Set<string>();
   function collect(node: DocumentNode) {
+    if (node.type === "code_block" && isMermaid(node.attrs?.language)) diagrams.set(node, {});
     if (node.type === "image" || node.type === "image-block") sources.add(String(node.attrs?.src ?? ""));
     if (node.type === "math_inline" || (node.type === "code_block" && String(node.attrs?.language).toLowerCase() === "latex")) hasMath = true;
     node.content?.forEach(collect);
   }
   collect(doc);
+  // Embed rendered diagrams rather than requiring Mermaid or a CDN in the reader.
+  for (const node of diagrams.keys()) {
+    try { diagrams.set(node, { image: await renderMermaid(textOf(node)) }); }
+    catch (error) { diagrams.set(node, { error: mermaidError(error) }); }
+  }
   // Avoid launching an unbounded number of downloads for image-heavy documents.
   const pending = [...sources];
   await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
@@ -170,7 +178,15 @@ export async function buildInteractiveHtml(doc: DocumentNode, options: HtmlExpor
       case "math_inline": html = katex.renderToString(String(attrs.value ?? ""), { throwOnError: false, trust: false, maxExpand: 1000 }); break;
       case "code_block": {
         const code = textOf(node);
-        const language = String(attrs.language ?? "").toLowerCase();
+        const language = String(attrs.language ?? "").trim().toLowerCase();
+        if (isMermaid(language)) {
+          const diagram = diagrams.get(node)!;
+          const preview = diagram.image
+            ? `<div class="mermaid-canvas"><img src="${diagram.image}" alt="Mermaid diagram" decoding="async"></div>`
+            : `<p class="mermaid-error" role="status">Unable to render Mermaid diagram. ${escapeHtml(diagram.error)}</p>`;
+          html = `<figure class="mermaid-diagram">${preview}<details class="mermaid-source" ${diagram.image ? "" : "open"}><summary>Mermaid source</summary><div class="code-block"><div class="code-toolbar"><span>mermaid</span><button type="button" class="copy-code enhancement">Copy code</button></div><pre><code>${escapeHtml(code)}</code></pre></div></details></figure>`;
+          break;
+        }
         if (language === "latex") {
           html = `<div class="equation">${katex.renderToString(code, { displayMode: true, throwOnError: false, trust: false, maxExpand: 1000 })}</div>`;
           break;

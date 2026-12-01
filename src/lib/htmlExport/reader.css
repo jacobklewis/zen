@@ -720,3 +720,49 @@ figcaption {
     outline:none;
   }
 }
+
+/* Mermaid is embedded as an SVG image and remains visible without scripts. */
+.mermaid-diagram {
+  margin:22px 0;
+  border:1px solid var(--line);
+  border-radius:8px;
+  overflow:hidden;
+}
+
+.mermaid-canvas {
+  overflow:auto;
+  padding:18px;
+  background:#fff;
+}
+
+.mermaid-canvas img {
+  display:block;
+  max-width:100%;
+  height:auto;
+  margin:auto;
+}
+
+.mermaid-source {
+  padding:10px 14px;
+  background:var(--panel);
+}
+
+.mermaid-source>summary {
+  cursor:pointer;
+  color:var(--muted);
+  font-size:.8rem;
+}
+
+.mermaid-source .code-block {
+  margin:12px 0 0;
+}
+
+.mermaid-error {
+  padding:14px;
+  margin:0;
+  white-space:pre-wrap;
+}
+
+@media print {
+  .mermaid-diagram { break-inside:avoid; }
+}

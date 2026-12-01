@@ -11,6 +11,7 @@ A beautified WYSIWYG markdown viewer and editor for macOS. Built with
   pick "Open With" once installed
 - PDF export with a clean document style or matching viewer appearance
 - Portable interactive HTML export with section navigation, search, and offline assets
+- Mermaid diagram viewing and source editing, with diagrams embedded in HTML exports
 - Automatic light/dark theme based on system appearance
 - Drag either editor edge to resize its width in real time; the chosen width is remembered.
   Double-click an edge to reset, or focus it and use the arrow keys to adjust.
@@ -18,6 +19,27 @@ A beautified WYSIWYG markdown viewer and editor for macOS. Built with
 - Unsaved-changes prompt when closing or switching documents
 - A top-right **Refresh file** button appears when the open file changes outside Zen.
   Click to load the latest version; unsaved edits require confirmation before reloading.
+
+## Mermaid diagrams
+
+Open Markdown containing a fenced `mermaid` code block to view its diagram.
+Choose **Edit** on the block to change the source and see a live preview, then
+**View diagram** to return to the diagram. To create one, insert a code block
+and choose **Mermaid** in its language picker, or type a fenced block:
+
+````markdown
+```mermaid
+flowchart LR
+  A[Start] --> B{Ready?}
+  B -->|Yes| C[Continue]
+  B -->|No| A
+```
+````
+
+Saving keeps the Mermaid source in the Markdown file. Interactive HTML exports
+embed the rendered diagrams, so recipients can view them offline, including with
+JavaScript disabled, and expand **Mermaid source** to inspect or copy the source.
+Invalid diagrams show an error and retain their source for correction.
 
 ## Export as PDF
 
@@ -77,7 +99,7 @@ Native image-folder checks can be run with
 
 - macOS with Xcode Command Line Tools (`xcode-select --install`)
 - Rust toolchain (`brew install rust` or `rustup`)
-- Node 20+ and pnpm (`brew install node && corepack enable pnpm`)
+- Node 22.12+ and pnpm (`brew install node && corepack enable pnpm`)
 
 ## Develop
 

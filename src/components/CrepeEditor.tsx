@@ -5,6 +5,9 @@ import {
   useRef,
 } from "react";
 import { Crepe } from "@milkdown/crepe";
+import { LanguageDescription, LanguageSupport, StreamLanguage } from "@codemirror/language";
+import { languages } from "@codemirror/language-data";
+import { mermaidPreview } from "../lib/mermaid";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { DocumentNode } from "../lib/htmlExport/document";
 
@@ -12,6 +15,14 @@ export interface CrepeEditorHandle {
   getMarkdown: () => string;
   getDocument: () => DocumentNode | null;
 }
+
+const mermaidLanguage = LanguageDescription.of({
+  name: "Mermaid",
+  alias: ["mermaid"],
+  load: async () => new LanguageSupport(StreamLanguage.define({
+    token(stream) { stream.skipToEnd(); return null; },
+  })),
+});
 
 interface CrepeEditorProps {
   defaultValue: string;
@@ -44,9 +55,21 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(
     useEffect(() => {
       if (!containerRef.current) return;
 
+      // Creation/destruction are asynchronous. A separate root prevents a
+      // retired instance from remaining editable during a StrictMode remount.
+      const mount = document.createElement("div");
+      containerRef.current.append(mount);
       const crepe = new Crepe({
-        root: containerRef.current,
+        root: mount,
         defaultValue,
+        featureConfigs: {
+          [Crepe.Feature.CodeMirror]: {
+            languages: [...languages, mermaidLanguage],
+            renderPreview: mermaidPreview,
+            previewOnlyByDefault: true,
+            previewToggleText: (previewOnly) => previewOnly ? "Edit" : "View diagram",
+          },
+        },
       });
 
       // Milkdown only emits markdownUpdated when the document changes;
@@ -62,7 +85,8 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(
       void crepe.create();
 
       return () => {
-        crepeRef.current = null;
+        mount.remove();
+        if (crepeRef.current === crepe) crepeRef.current = null;
         void crepe.destroy();
       };
       // Re-create the editor whenever defaultValue changes (e.g. opening a

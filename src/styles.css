@@ -582,6 +582,41 @@ body.editor-resizing * {
   padding: 32px clamp(32px, 6vw, 80px) 96px;
 }
 
+.crepe-host .milkdown-code-block:has(.mermaid-preview) .cm-content {
+  color: var(--fg);
+}
+
+.crepe-host .milkdown-code-block:has(.mermaid-preview) .cm-cursor {
+  border-left-color: var(--fg);
+}
+
+/* Diagrams use a light canvas so their exported colors work in both themes. */
+.mermaid-preview {
+  overflow-x: auto;
+  padding: 12px;
+  border-radius: 6px;
+  background: #fff;
+  color: #20242b;
+}
+
+.mermaid-preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.mermaid-preview .mermaid-error {
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+}
+
+.mermaid-preview pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Shared PDF layout. The document style below is the default; the viewer
    option retains the current theme and typography. */
 @page {

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head><body>
+<div id="root"></div>
+<script type="module">
+import { StrictMode, createElement, createRef } from 'react';
+import { createRoot } from 'react-dom/client';
+import { CrepeEditor } from '/src/components/CrepeEditor.tsx';
+import { buildInteractiveHtml } from '/src/lib/htmlExport/document.ts';
+import { initTheme } from '/src/lib/theme.ts';
+import '/src/styles.css';
+initTheme();
+const root = createRoot(document.getElementById('root'));
+const editor = createRef();
+let revision = 0;
+window.mountDocument = markdown => {
+  root.render(createElement(StrictMode, null, createElement(CrepeEditor, {
+    key: ++revision, ref: editor, defaultValue: markdown,
+    onChange: value => { window.latestMarkdown = value; },
+  })));
+};
+window.getMarkdown = () => editor.current.getMarkdown();
+window.exportDocument = () => buildInteractiveHtml(editor.current.getDocument(), {
+  title: 'Diagram document', markdown: editor.current.getMarkdown(),
+  loadImage: async () => { throw new Error('Unexpected external image'); },
+});
+window.ready = true;
+</script></body></html>
