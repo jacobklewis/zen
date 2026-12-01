@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head><body>
+<div id="root"></div>
+<script type="module">
+import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+const listeners = new Map();
+let nextId = 1;
+window.__INITIAL_FILE__ = '/documents/guide.md';
+window.disk = { '/documents/guide.md': '# Original document\n', '/documents/other.md': '# Other document\n' };
+window.dialogs = [];
+window.dialogAnswer = 'Cancel';
+window.reads = 0;
+window.readError = false;
+window.holdRead = false;
+window.holdWrite = false;
+window.savePath = '/documents/saved.md';
+let writePath = window.__INITIAL_FILE__;
+mockWindows('main');
+mockIPC(async (command, args) => {
+  if (command === 'plugin:event|listen') {
+    const id = nextId++;
+    listeners.set(id, args);
+    return id;
+  }
+  if (command === 'plugin:event|unlisten') { listeners.delete(args.eventId); return; }
+  if (command === 'plugin:fs|read_text_file') {
+    window.reads++;
+    if (window.readError) throw new Error('File unavailable');
+    const bytes = new TextEncoder().encode(window.disk[args.path]);
+    if (window.holdRead) {
+      window.holdRead = false;
+      await new Promise(resolve => { window.finishRead = resolve; });
+    }
+    return Array.from(bytes);
+  }
+  if (command === 'plugin:fs|write_text_file') {
+    window.disk[writePath] = new TextDecoder().decode(args);
+    if (window.holdWrite) await new Promise(resolve => { window.finishWrite = resolve; });
+    return;
+  }
+  if (command === 'plugin:dialog|save') { writePath = window.savePath; return window.savePath; }
+  if (command === 'plugin:dialog|message') {
+    window.dialogs.push(args);
+    return window.dialogAnswer;
+  }
+  if (command === 'plugin:window|set_title' || command === 'add_recent_file') return;
+  if (command === 'get_recent_files') return [];
+  throw new Error(`Unexpected command: ${command}`);
+});
+window.menu = action => {
+  for (const [id, listener] of listeners) {
+    if (listener.event === 'menu') {
+      window.__TAURI_INTERNALS__.runCallback(listener.handler, { id, event: 'menu', payload: action });
+    }
+  }
+};
+await import('/src/main.tsx');
+</script></body></html>

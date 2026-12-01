@@ -16,6 +16,8 @@ A beautified WYSIWYG markdown viewer and editor for macOS. Built with
   Double-click an edge to reset, or focus it and use the arrow keys to adjust.
 - Remembers window size and position between launches
 - Unsaved-changes prompt when closing or switching documents
+- A top-right **Refresh file** button appears when the open file changes outside Zen.
+  Click to load the latest version; unsaved edits require confirmation before reloading.
 
 ## Export as PDF
 
@@ -38,10 +40,15 @@ save the `.html` file. Send that one file to a recipient, who can open it direct
 in a browser without installing Zen or running a server.
 
 The reader includes a nested table of contents with active-section highlighting,
-search with next/previous matches, collapsible sections, expand/collapse-all controls,
+search with next/previous matches, collapsible sections with explicit Expanded/Collapsed
+labels and bordered headers, expand/collapse-all controls,
 light/dark themes, code highlighting and copy buttons, tables, task lists, and equations.
 The layout adapts to phones, and printing expands collapsed sections automatically.
 Basic reading, section links, and collapsible sections also work without JavaScript.
+
+The **Save Markdown** button downloads the Markdown source captured at export time,
+including unsaved edits, as a `.md` file. It works offline and without JavaScript.
+Re-export existing documents to include this button and the updated section styling.
 
 Exports include unsaved edits. Images, equation fonts, styles, and reader scripts
 are embedded in the HTML, with no CDN or app dependencies. Local images must be

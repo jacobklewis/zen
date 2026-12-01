@@ -49,16 +49,12 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(
         defaultValue,
       });
 
-      // Suppress the very first markdownUpdated event fired on mount so
-      // loading a file doesn't immediately mark the document dirty.
-      let initialized = false;
+      // Milkdown only emits markdownUpdated when the document changes;
+      // skipping its first event would miss the user's first edit.
       crepe.on((listener) => {
         listener.markdownUpdated((_ctx, markdown) => {
-          if (!initialized) {
-            initialized = true;
-            return;
-          }
-          onChangeRef.current?.(markdown);
+          // Ignore debounced callbacks from an editor replaced by a reload.
+          if (crepeRef.current === crepe) onChangeRef.current?.(markdown);
         });
       });
 

@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { message } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { exportPdf, type PdfStyle } from "./lib/exportPdf";
 import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
 import { CrepeEditor, type CrepeEditorHandle } from "./components/CrepeEditor";
@@ -77,6 +77,10 @@ function writeToStorage(key: string, value: string | null) {
 function App() {
   const [doc, setDoc] = useState<DocumentState>(EMPTY_DOC);
   const [dirty, setDirty] = useState(false);
+  const [fileChanged, setFileChanged] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const savingRef = useRef(false);
+  const refreshingRef = useRef(false);
   const [sidebarVisible, setSidebarVisible] = useState(() =>
     readBoolFromStorage(SIDEBAR_VISIBLE_KEY, false),
   );
@@ -96,6 +100,40 @@ function App() {
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
+
+  // Compare with the last loaded/saved content, not the editor's unsaved text.
+  // Polling also catches atomic replacements made by external editors.
+  useEffect(() => {
+    setFileChanged(false);
+    if (!doc.path) return;
+    const path = doc.path;
+    let cancelled = false;
+    let checking = false;
+    const check = async () => {
+      if (checking || savingRef.current || docRef.current !== doc) return;
+      checking = true;
+      try {
+        const file = await readFile(path);
+        if (!cancelled && !savingRef.current && docRef.current === doc) {
+          setFileChanged(file.content !== doc.content);
+        }
+      } catch {
+        // A file can disappear briefly during an atomic save. Retry next time
+        // without clearing an existing notification or disturbing the editor.
+      } finally {
+        checking = false;
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 1000);
+    const onFocus = () => void check();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [doc]);
 
   useEffect(() => {
     writeToStorage(SIDEBAR_VISIBLE_KEY, String(sidebarVisible));
@@ -183,34 +221,90 @@ function App() {
 
   const saveCurrent = useCallback(async (): Promise<boolean> => {
     const editor = editorRef.current;
-    if (!editor) return false;
-    const content = editor.getMarkdown();
-    let path = docRef.current.path;
-    if (!path) {
-      path = await pickFileToSaveAs(content, "Untitled.md");
-      if (!path) return false;
-    } else {
-      await writeFile(path, content);
+    if (!editor || savingRef.current || refreshingRef.current) return false;
+    savingRef.current = true;
+    try {
+      const content = editor.getMarkdown();
+      let path = docRef.current.path;
+      if (!path) {
+        path = await pickFileToSaveAs(content, "Untitled.md");
+        if (!path) return false;
+      } else {
+        await writeFile(path, content);
+      }
+      // Update the baseline immediately so an in-flight check cannot mistake
+      // this app's own save for an external change before React renders.
+      docRef.current = { ...docRef.current, path, content };
+      setDoc(docRef.current);
+      setDirty(false);
+      void recordRecentFile(path);
+      return true;
+    } finally {
+      savingRef.current = false;
     }
-    setDoc((prev) => ({ ...prev, path: path!, content }));
-    setDirty(false);
-    void recordRecentFile(path);
-    return true;
   }, []);
 
   const saveAs = useCallback(async (): Promise<boolean> => {
     const editor = editorRef.current;
-    if (!editor) return false;
-    const content = editor.getMarkdown();
-    const path = await pickFileToSaveAs(
-      content,
-      docRef.current.path ?? "Untitled.md",
-    );
-    if (!path) return false;
-    setDoc((prev) => ({ ...prev, path, content }));
-    setDirty(false);
-    void recordRecentFile(path);
-    return true;
+    if (!editor || savingRef.current || refreshingRef.current) return false;
+    savingRef.current = true;
+    try {
+      const content = editor.getMarkdown();
+      const path = await pickFileToSaveAs(
+        content,
+        docRef.current.path ?? "Untitled.md",
+      );
+      if (!path) return false;
+      docRef.current = { ...docRef.current, path, content };
+      setDoc(docRef.current);
+      setDirty(false);
+      void recordRecentFile(path);
+      return true;
+    } finally {
+      savingRef.current = false;
+    }
+  }, []);
+
+  const refreshFile = useCallback(async () => {
+    const current = docRef.current;
+    if (!current.path || savingRef.current || refreshingRef.current) return;
+    refreshingRef.current = true;
+    setRefreshing(true);
+    try {
+      if (dirtyRef.current) {
+        const discard = await ask(
+          `Reload "${basename(current.path)}" from disk? Your unsaved changes will be lost.`,
+          {
+            title: "Reload File?",
+            kind: "warning",
+            okLabel: "Reload",
+            cancelLabel: "Cancel",
+          },
+        );
+        if (!discard) return;
+      }
+      if (docRef.current !== current) return;
+      // Read again on click so we load the latest version, not a stale poll.
+      const file = await readFile(current.path);
+      if (docRef.current !== current) return;
+      docRef.current = {
+        path: file.path,
+        content: file.content,
+        loadKey: current.loadKey + 1,
+      };
+      setDoc(docRef.current);
+      setDirty(false);
+      setFileChanged(false);
+    } catch (err) {
+      console.error("file refresh failed", current.path, err);
+      await message(`Unable to reload the file.\n\n${String(err)}`, {
+        title: "Reload Failed",
+        kind: "error",
+      });
+    } finally {
+      refreshingRef.current = false;
+      setRefreshing(false);
+    }
   }, []);
 
   const exportCurrentPdf = useCallback(async (style: PdfStyle = "document") => {
@@ -237,8 +331,9 @@ function App() {
       const snapshot = editorRef.current.getDocument();
       if (!snapshot) throw new Error("The document is still loading. Please try again.");
       const documentPath = docRef.current.path;
+      const markdown = editorRef.current.getMarkdown();
       const { exportInteractiveHtml } = await import("./lib/htmlExport/export");
-      await exportInteractiveHtml(snapshot, documentPath);
+      await exportInteractiveHtml(snapshot, documentPath, markdown);
     } catch (err) {
       console.error("HTML export failed", err);
       await message(`Unable to export HTML.\n\n${String(err)}`, {
@@ -473,7 +568,7 @@ function App() {
 
   return (
     <div className={`app ${sidebarVisible ? "sidebar-on" : ""}`}>
-      <div className="titlebar" data-tauri-drag-region>
+      <div className={`titlebar ${fileChanged ? "file-changed" : ""}`} data-tauri-drag-region>
         <span className="title" data-tauri-drag-region>
           {exportingHtml ? "Exporting HTML…" : filename ?? "Zen"}
         </span>
@@ -481,6 +576,18 @@ function App() {
           className={`dirty-dot ${dirty ? "visible" : ""}`}
           data-tauri-drag-region
         />
+        {fileChanged && (
+          <button
+            type="button"
+            className="refresh-file-button"
+            onClick={() => void refreshFile()}
+            disabled={refreshing}
+            title="This file changed outside Zen. Reload the latest version from disk."
+          >
+            <span aria-hidden="true">↻</span>
+            {refreshing ? "Refreshing…" : "Refresh file"}
+          </button>
+        )}
       </div>
       <div className="workspace">
         {sidebarVisible && (

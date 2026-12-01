@@ -59,13 +59,14 @@ async function embedImage(source: string, documentPath: string | null): Promise<
   return dataUrl(bytes, imageMime(bytes));
 }
 
-export async function exportInteractiveHtml(doc: DocumentNode, documentPath: string | null): Promise<void> {
+export async function exportInteractiveHtml(doc: DocumentNode, documentPath: string | null, markdown: string): Promise<void> {
   const defaultPath = documentPath ? documentPath.replace(/\.(md|markdown|mdx)$/i, "") + ".html" : "Untitled.html";
   const path = await save({ defaultPath, filters: [{ name: "Interactive HTML", extensions: ["html"] }] });
   if (!path) return;
   if (path === documentPath) throw new Error("Choose an HTML filename different from the Markdown document.");
   const firstTitle = doc.content?.find((node) => node.type === "heading" && node.attrs?.level === 1);
   const title = firstTitle?.content?.map((node) => node.text ?? "").join("") || defaultPath.split(/[\\/]/).pop()!.replace(/\.html$/i, "");
-  const html = await buildInteractiveHtml(doc, { title, loadImage: (source) => embedImage(source, documentPath) });
+  const markdownFilename = documentPath ? documentPath.split(/[\\/]/).pop()!.replace(/\.(md|markdown|mdx)$/i, "") + ".md" : "Untitled.md";
+  const html = await buildInteractiveHtml(doc, { title, markdown, markdownFilename, loadImage: (source) => embedImage(source, documentPath) });
   await writeTextFile(path, html);
 }

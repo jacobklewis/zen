@@ -11,7 +11,7 @@ window.buildExport = async (markdown, title = 'Reader test') => {
     await editor.create();
     const doc = editor.editor.action(ctx => ctx.get(editorViewCtx).state.doc.toJSON());
     return await buildInteractiveHtml(doc, {
-      title,
+      title, markdown, markdownFilename: 'Portable guide.md',
       loadImage: async source => {
         if (source.startsWith('data:image/')) return source;
         throw new Error('Unavailable test image');
@@ -19,6 +19,6 @@ window.buildExport = async (markdown, title = 'Reader test') => {
     });
   } finally { await editor.destroy(); host.remove(); }
 };
-window.buildFromModel = doc => buildInteractiveHtml(doc, { title: '</title><script>window.injected = true<' + '/script>', loadImage: async () => { throw new Error('Unavailable image'); } });
+window.buildFromModel = doc => buildInteractiveHtml(doc, { title: '</title><script>window.injected = true<' + '/script>', markdown: 'Example source', loadImage: async () => { throw new Error('Unavailable image'); } });
 window.ready = true;
 </script></body></html>

@@ -23,6 +23,8 @@ interface Section {
 
 export interface HtmlExportOptions {
   title: string;
+  markdown: string;
+  markdownFilename?: string;
   loadImage: (source: string) => Promise<string>;
 }
 
@@ -194,7 +196,7 @@ export async function buildInteractiveHtml(doc: DocumentNode, options: HtmlExpor
   }
 
   function renderSection(section: Section): string {
-    return `<details class="section" open><summary><h${section.level} id="${escapeHtml(section.id)}" tabindex="-1">${section.node.content?.map(render).join("") || "Untitled section"}</h${section.level}></summary><div class="section-body">${section.blocks.map(render).join("")}${section.sections.map(renderSection).join("")}</div></details>`;
+    return `<details class="section" open><summary><h${section.level} id="${escapeHtml(section.id)}" tabindex="-1">${section.node.content?.map(render).join("") || "Untitled section"}</h${section.level}><span class="section-state" aria-hidden="true"><span class="state-expanded">Expanded</span><span class="state-collapsed">Collapsed</span></span></summary><div class="section-body">${section.blocks.map(render).join("")}${section.sections.map(renderSection).join("")}</div></details>`;
   }
   function toc(items: Section[]): string {
     return `<ol>${items.map((section) => `<li><a href="#${escapeHtml(section.id)}">${escapeHtml(textOf(section.node) || "Untitled section")}</a>${section.sections.length ? toc(section.sections) : ""}</li>`).join("")}</ol>`;
@@ -202,8 +204,12 @@ export async function buildInteractiveHtml(doc: DocumentNode, options: HtmlExpor
   const mathCss = hasMath ? await mathStyles() : "";
   const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(readerScript)))));
   const title = escapeHtml(options.title || "Untitled document");
+  const markdownUrl = dataUrl(new TextEncoder().encode(options.markdown), "text/markdown;charset=utf-8");
+  const sourceName = (options.markdownFilename || "Untitled.md").split(/[\\/]/).pop()!
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/g, "") || "Untitled.md";
+  const markdownFilename = /\.md$/i.test(sourceName) ? sourceName : `${sourceName}.md`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'"><meta name="color-scheme" content="light dark"><title>${title}</title><style>${readerCss}\n${mathCss}</style></head>
-<body id="document-top"><a class="skip-link" href="#document-content">Skip to document</a><header class="topbar"><a class="document-name" href="#document-top">${title}</a><div class="reader-tools enhancement"><label for="document-search">Search</label><input id="document-search" type="search" placeholder="Find in document" autocomplete="off"><button id="search-prev" type="button" aria-label="Previous match" disabled>↑</button><button id="search-next" type="button" aria-label="Next match" disabled>↓</button><output id="search-status" aria-live="polite"></output><button id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></header>
+<body id="document-top"><a class="skip-link" href="#document-content">Skip to document</a><header class="topbar"><a class="document-name" href="#document-top">${title}</a><div class="toolbar-actions"><a id="save-markdown" class="download-markdown" href="${markdownUrl}" download="${escapeHtml(markdownFilename)}">Save Markdown</a><div class="reader-tools enhancement"><label for="document-search">Search</label><input id="document-search" type="search" placeholder="Find in document" autocomplete="off"><button id="search-prev" type="button" aria-label="Previous match" disabled>↑</button><button id="search-next" type="button" aria-label="Next match" disabled>↓</button><output id="search-status" aria-live="polite"></output><button id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></div></header>
 <div class="layout"><aside><details class="contents" open><summary>On this page</summary><nav aria-label="Table of contents">${sections.length ? toc(sections) : '<p class="muted">This document has no sections.</p>'}</nav><div class="section-tools enhancement"><button id="expand-all" type="button">Expand all</button><button id="collapse-all" type="button">Collapse all</button></div></details></aside><main id="document-content" tabindex="-1"><article>${intro.map(render).join("")}${sections.map(renderSection).join("")}</article></main></div><div id="reader-status" class="sr-only" role="status"></div><script>${readerScript}</script></body></html>`;
 }

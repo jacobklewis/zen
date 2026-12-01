@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -172,4 +172,58 @@ test('document text and links cannot inject executable markup', async ({ page })
 
 test('missing images stop the export instead of leaving dependencies behind', async ({ page }) => {
   await expect(generate(page, '![Missing](missing.png)')).rejects.toThrow(/Could not embed image/);
+});
+
+for (const javaScriptEnabled of [true, false]) {
+  test(`Save Markdown downloads the exact source offline (JavaScript ${javaScriptEnabled ? 'enabled' : 'disabled'})`, async ({ page, browser }) => {
+    const source = '# Draft café 😀\r\n\r\nAn unsaved **change**.\r\n\r\n```html\r\n</script><script>window.injected = true</script>\r\n```\r\n';
+    const html = await generate(page, source);
+    const context = await browser.newContext({ javaScriptEnabled, offline: true });
+    const reader = await context.newPage();
+    const cleanup = await openFile(reader, html);
+    try {
+      const downloadEvent = reader.waitForEvent('download');
+      await reader.getByRole('link', { name: 'Save Markdown', exact: true }).click();
+      const download = await downloadEvent;
+      expect(download.suggestedFilename()).toBe('Portable guide.md');
+      expect(await readFile((await download.path())!, 'utf8')).toBe(source);
+      await expect(reader.locator('article')).toContainText('An unsaved change.');
+    } finally { await cleanup(); await context.close(); }
+  });
+}
+
+test('section headers show their state after individual, bulk, search, and navigation changes', async ({ page }, testInfo) => {
+  const html = await generate(page, '# Document\n\n## First\n\nA searchable needle.\n\n## Second\n\nOther content.');
+  const cleanup = await openFile(page, html);
+  try {
+    const section = page.locator('details.section').filter({ has: page.locator(':scope > summary > #section-first') });
+    const header = section.locator(':scope > summary');
+    await expect(header.locator('.state-expanded')).toBeVisible();
+    await expect(header.locator('.state-collapsed')).toBeHidden();
+    await header.click();
+    await expect(header.locator('.state-collapsed')).toBeVisible();
+    await expect(header.locator('.state-expanded')).toBeHidden();
+    await expect(section.locator(':scope > .section-body')).toBeHidden();
+    await page.screenshot({ path: testInfo.outputPath('section-states-desktop.png') });
+    await header.focus();
+    await page.keyboard.press('Enter');
+    await expect(header.locator('.state-expanded')).toBeVisible();
+    await page.getByRole('button', { name: 'Collapse all', exact: true }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'First', exact: true }).click();
+    await expect(header.locator('.state-expanded')).toBeVisible();
+    await page.getByRole('button', { name: 'Collapse all', exact: true }).click();
+    await page.getByRole('searchbox').fill('needle');
+    await expect(page.locator('#search-status')).toHaveText('1 / 1');
+    await expect(header.locator('.state-expanded')).toBeVisible();
+    await page.getByRole('searchbox').fill('Expanded');
+    await expect(page.locator('#search-status')).toHaveText('No matches');
+    await page.getByRole('searchbox').press('Escape');
+    await page.getByRole('button', { name: 'Expand all', exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await header.click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('section-states-mobile.png') });
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await page.screenshot({ path: testInfo.outputPath('section-states-dark.png') });
+  } finally { await cleanup(); }
 });

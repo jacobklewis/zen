@@ -89,7 +89,7 @@
     if (query) {
       const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
       const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT, {
-        acceptNode: (node) => node.parentElement.closest('button,.code-toolbar,.katex,script,style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+        acceptNode: (node) => node.parentElement.closest('button,.section-state,.code-toolbar,.katex,script,style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
       });
       const blocks = new Map();
       while (walker.nextNode()) {
